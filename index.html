@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>REMIND — Every Minute Reminder</title>
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0a0a0a;
+      --surface: #111111;
+      --border: #2a2a2a;
+      --accent: #e8ff00;
+      --accent2: #ff3c00;
+      --text: #f0f0f0;
+      --muted: #555;
+      --flash-bg: #e8ff00;
+      --flash-text: #0a0a0a;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'IBM Plex Mono', monospace;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow-x: hidden;
+    }
+
+    /* ── HEADER ── */
+    header {
+      display: flex;
+      align-items: baseline;
+      gap: 16px;
+      padding: 28px 40px 20px;
+      border-bottom: 1px solid var(--border);
+    }
+    header h1 {
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: clamp(2.4rem, 6vw, 4rem);
+      letter-spacing: 0.08em;
+      color: var(--accent);
+      line-height: 1;
+    }
+    header span {
+      font-size: 0.72rem;
+      color: var(--muted);
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      border: 1px solid var(--border);
+      padding: 3px 8px;
+    }
+
+    /* ── TICKER ── */
+    #clock-bar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 40px;
+      display: flex;
+      align-items: center;
+      gap: 24px;
+    }
+    #clock-bar .label { color: var(--muted); font-size: 0.65rem; letter-spacing: 0.2em; text-transform: uppercase; }
+    #clock-display {
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: 1.6rem;
+      letter-spacing: 0.12em;
+      color: var(--text);
+    }
+    #countdown-bar {
+      flex: 1;
+      height: 3px;
+      background: var(--border);
+      border-radius: 2px;
+      overflow: hidden;
+    }
+    #countdown-fill {
+      height: 100%;
+      background: var(--accent);
+      transition: width 1s linear;
+      border-radius: 2px;
+    }
+    #next-label { font-size: 0.65rem; color: var(--muted); letter-spacing: 0.15em; }
+    #next-label span { color: var(--accent); }
+
+    /* ── MAIN LAYOUT ── */
+    main {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr 340px;
+      gap: 0;
+    }
+    @media (max-width: 800px) {
+      main { grid-template-columns: 1fr; }
+      header { padding: 20px; }
+      #clock-bar { padding: 10px 20px; }
+    }
+
+    /* ── REMINDERS LIST ── */
+    #list-panel {
+      padding: 32px 40px;
+      border-right: 1px solid var(--border);
+    }
+    @media (max-width: 800px) { #list-panel { border-right: none; padding: 20px; } }
+
+    .panel-label {
+      font-size: 0.62rem;
+      letter-spacing: 0.25em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 18px;
+    }
+
+    #reminders-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      min-height: 60px;
+    }
+
+    .reminder-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 14px 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--accent);
+      animation: slideIn 0.25s ease;
+      cursor: default;
+      position: relative;
+    }
+    .reminder-item:hover { border-left-color: var(--accent2); }
+
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateX(-10px); }
+      to   { opacity: 1; transform: translateX(0); }
+    }
+
+    .reminder-index {
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: 1.3rem;
+      color: var(--muted);
+      min-width: 24px;
+      line-height: 1;
+    }
+
+    .reminder-text {
+      flex: 1;
+      font-size: 0.85rem;
+      line-height: 1.5;
+      word-break: break-word;
+    }
+
+    .reminder-delete {
+      background: none;
+      border: none;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 1rem;
+      padding: 0 4px;
+      line-height: 1;
+      transition: color 0.15s;
+    }
+    .reminder-delete:hover { color: var(--accent2); }
+
+    .empty-state {
+      color: var(--muted);
+      font-size: 0.75rem;
+      letter-spacing: 0.1em;
+      padding: 20px 0;
+      text-align: center;
+      border: 1px dashed var(--border);
+    }
+
+    /* ── ADD PANEL ── */
+    #add-panel {
+      padding: 32px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    #add-panel textarea {
+      width: 100%;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 0.82rem;
+      padding: 14px;
+      resize: vertical;
+      min-height: 110px;
+      outline: none;
+      transition: border-color 0.2s;
+      line-height: 1.6;
+    }
+    #add-panel textarea:focus { border-color: var(--accent); }
+    #add-panel textarea::placeholder { color: var(--muted); }
+
+    #add-btn {
+      background: var(--accent);
+      color: var(--bg);
+      border: none;
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: 1.3rem;
+      letter-spacing: 0.15em;
+      padding: 13px 20px;
+      cursor: pointer;
+      width: 100%;
+      transition: background 0.15s, transform 0.1s;
+    }
+    #add-btn:hover  { background: #d4e800; }
+    #add-btn:active { transform: scale(0.98); }
+
+    /* options row */
+    .options-row {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .options-row label {
+      font-size: 0.62rem;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      color: var(--muted);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .options-row select, .options-row input[type="range"] {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 0.78rem;
+      padding: 8px 10px;
+      outline: none;
+      width: 100%;
+      cursor: pointer;
+    }
+    .options-row select:focus { border-color: var(--accent); }
+
+    #vol-display { color: var(--accent); display: inline; }
+
+    /* ── FLASH OVERLAY ── */
+    #flash-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      opacity: 0;
+    }
+
+    #flash-overlay.active {
+      pointer-events: all;
+      animation: flashIn 0.12s ease forwards;
+    }
+
+    #flash-overlay.exiting {
+      animation: flashOut 0.4s ease forwards;
+    }
+
+    @keyframes flashIn {
+      from { opacity: 0; }
+      to   { opacity: 1; }
+    }
+    @keyframes flashOut {
+      0%   { opacity: 1; }
+      80%  { opacity: 1; }
+      100% { opacity: 0; }
+    }
+
+    #flash-bg {
+      position: absolute;
+      inset: 0;
+      background: var(--flash-bg);
+      animation: none;
+    }
+
+    #flash-overlay.active #flash-bg {
+      animation: bgPulse 0.6s ease;
+    }
+
+    @keyframes bgPulse {
+      0%   { background: #ffffff; }
+      20%  { background: var(--flash-bg); }
+      100% { background: var(--flash-bg); }
+    }
+
+    #flash-content {
+      position: relative;
+      z-index: 2;
+      text-align: center;
+      padding: 40px;
+      max-width: 760px;
+    }
+
+    #flash-label {
+      font-size: 0.7rem;
+      letter-spacing: 0.35em;
+      text-transform: uppercase;
+      color: rgba(0,0,0,0.45);
+      font-family: 'IBM Plex Mono', monospace;
+      margin-bottom: 14px;
+    }
+
+    #flash-message {
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: clamp(2.8rem, 8vw, 6rem);
+      color: var(--flash-text);
+      line-height: 1.1;
+      letter-spacing: 0.04em;
+      word-break: break-word;
+    }
+
+    #flash-dismiss {
+      margin-top: 36px;
+      background: rgba(0,0,0,0.12);
+      border: 2px solid rgba(0,0,0,0.2);
+      color: var(--flash-text);
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 0.75rem;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      padding: 12px 32px;
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+    #flash-dismiss:hover { background: rgba(0,0,0,0.22); }
+
+    #flash-counter {
+      position: absolute;
+      bottom: 28px;
+      right: 36px;
+      font-family: 'Bebas Neue', sans-serif;
+      font-size: 0.9rem;
+      color: rgba(0,0,0,0.3);
+      letter-spacing: 0.15em;
+    }
+
+    /* ── NOTIFICATION SOUND INDICATOR ── */
+    #sound-toggle {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      cursor: pointer;
+      user-select: none;
+      background: none;
+      border: 1px solid var(--border);
+      color: var(--muted);
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 0.65rem;
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      padding: 7px 12px;
+      transition: border-color 0.15s, color 0.15s;
+    }
+    #sound-toggle:hover   { border-color: var(--accent); color: var(--text); }
+    #sound-toggle.on      { border-color: var(--accent); color: var(--accent); }
+    #sound-icon           { font-size: 0.9rem; }
+
+    /* ── FOOTER ── */
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 14px 40px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.6rem;
+      color: var(--muted);
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    footer a { color: var(--muted); text-decoration: none; }
+    footer a:hover { color: var(--accent); }
+
+    #status-dot {
+      width: 7px; height: 7px;
+      border-radius: 50%;
+      background: var(--accent);
+      display: inline-block;
+      animation: blink 2s infinite;
+    }
+    @keyframes blink {
+      0%, 100% { opacity: 1; }
+      50%       { opacity: 0.2; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- FLASH OVERLAY -->
+  <div id="flash-overlay">
+    <div id="flash-bg"></div>
+    <div id="flash-content">
+      <div id="flash-label">⏰ Reminder</div>
+      <div id="flash-message">YOUR REMINDER HERE</div>
+      <button id="flash-dismiss">Dismiss &nbsp;[Space]</button>
+    </div>
+    <div id="flash-counter"></div>
+  </div>
+
+  <!-- HEADER -->
+  <header>
+    <h1>REMIND</h1>
+    <span>Every-minute flash</span>
+    <div style="flex:1"></div>
+    <button id="sound-toggle" class="on">
+      <span id="sound-icon">🔔</span> Sound
+    </button>
+  </header>
+
+  <!-- CLOCK BAR -->
+  <div id="clock-bar">
+    <span class="label">Now</span>
+    <div id="clock-display">00:00:00</div>
+    <div id="countdown-bar"><div id="countdown-fill" style="width:100%"></div></div>
+    <div id="next-label">Next flash in <span id="next-secs">60</span>s</div>
+  </div>
+
+  <!-- MAIN -->
+  <main>
+    <section id="list-panel">
+      <div class="panel-label">Active Reminders (<span id="count">0</span>)</div>
+      <div id="reminders-list">
+        <div class="empty-state" id="empty-msg">No reminders yet — add one →</div>
+      </div>
+    </section>
+
+    <aside id="add-panel">
+      <div class="panel-label">New Reminder</div>
+      <textarea id="reminder-input" placeholder="Type your reminder here…" maxlength="200"></textarea>
+
+      <div class="options-row">
+        <label>
+          Flash colour
+          <select id="flash-color-select">
+            <option value="#e8ff00,#0a0a0a">⚡ Electric Yellow</option>
+            <option value="#ff3c00,#ffffff">🔥 Alarm Red</option>
+            <option value="#00ffcc,#0a0a0a">💎 Neon Cyan</option>
+            <option value="#ffffff,#0a0a0a">🤍 White Out</option>
+            <option value="#7b2fff,#ffffff">🔮 Ultraviolet</option>
+          </select>
+        </label>
+        <label>
+          Interval (minutes) &nbsp;<span id="interval-display" style="color:var(--accent)">1</span>
+          <input type="range" id="interval-range" min="1" max="60" value="1" />
+        </label>
+      </div>
+
+      <button id="add-btn">+ Add Reminder</button>
+    </aside>
+  </main>
+
+  <!-- FOOTER -->
+  <footer>
+    <div><span id="status-dot"></span> &nbsp;Scheduler running</div>
+    <div>Space / click to dismiss flash</div>
+    <div>Reminders are saved locally</div>
+  </footer>
+
+<script>
+  // ─── State ───────────────────────────────────────────────────────────────
+  let reminders   = JSON.parse(localStorage.getItem('remind_items') || '[]');
+  let soundOn     = JSON.parse(localStorage.getItem('remind_sound') || 'true');
+  let intervalMin = parseInt(localStorage.getItem('remind_interval') || '1', 10);
+  let currentIdx  = 0;     // which reminder to show next
+  let secondsTick = 0;     // seconds since last flash
+  let totalSecs   = intervalMin * 60;
+
+  // ─── DOM refs ────────────────────────────────────────────────────────────
+  const overlay       = document.getElementById('flash-overlay');
+  const flashMsg      = document.getElementById('flash-message');
+  const flashCounter  = document.getElementById('flash-counter');
+  const flashDismiss  = document.getElementById('flash-dismiss');
+  const input         = document.getElementById('reminder-input');
+  const addBtn        = document.getElementById('add-btn');
+  const listEl        = document.getElementById('reminders-list');
+  const countEl       = document.getElementById('count');
+  const emptyMsg      = document.getElementById('empty-msg');
+  const clockEl       = document.getElementById('clock-display');
+  const fillEl        = document.getElementById('countdown-fill');
+  const nextSecsEl    = document.getElementById('next-secs');
+  const soundToggle   = document.getElementById('sound-toggle');
+  const soundIcon     = document.getElementById('sound-icon');
+  const colorSelect   = document.getElementById('flash-color-select');
+  const intervalRange = document.getElementById('interval-range');
+  const intervalDisp  = document.getElementById('interval-display');
+
+  // ─── Render reminders list ───────────────────────────────────────────────
+  function renderList() {
+    listEl.innerHTML = '';
+    if (!reminders.length) {
+      listEl.appendChild(emptyMsg);
+      emptyMsg.style.display = '';
+    } else {
+      emptyMsg.style.display = 'none';
+      reminders.forEach((r, i) => {
+        const item = document.createElement('div');
+        item.className = 'reminder-item';
+        item.innerHTML = `
+          <div class="reminder-index">${String(i + 1).padStart(2,'0')}</div>
+          <div class="reminder-text">${escHtml(r)}</div>
+          <button class="reminder-delete" data-i="${i}" title="Delete">✕</button>`;
+        listEl.appendChild(item);
+      });
+    }
+    countEl.textContent = reminders.length;
+    localStorage.setItem('remind_items', JSON.stringify(reminders));
+  }
+
+  function escHtml(s) {
+    return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  listEl.addEventListener('click', e => {
+    const btn = e.target.closest('.reminder-delete');
+    if (!btn) return;
+    const i = parseInt(btn.dataset.i, 10);
+    reminders.splice(i, 1);
+    if (currentIdx >= reminders.length) currentIdx = 0;
+    renderList();
+  });
+
+  // ─── Add reminder ─────────────────────────────────────────────────────────
+  function addReminder() {
+    const val = input.value.trim();
+    if (!val) { input.focus(); return; }
+    reminders.push(val);
+    renderList();
+    input.value = '';
+    input.focus();
+  }
+
+  addBtn.addEventListener('click', addReminder);
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) addReminder();
+  });
+
+  // ─── Clock & countdown ───────────────────────────────────────────────────
+  function pad(n) { return String(n).padStart(2, '0'); }
+
+  function updateClock() {
+    const now = new Date();
+    clockEl.textContent = `${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
+  }
+
+  function updateCountdown() {
+    const remaining = totalSecs - secondsTick;
+    const pct = ((totalSecs - secondsTick) / totalSecs) * 100;
+    fillEl.style.width = Math.max(0, pct) + '%';
+    nextSecsEl.textContent = remaining;
+  }
+
+  // ─── Flash ───────────────────────────────────────────────────────────────
+  function applyFlashColors() {
+    const [bg, fg] = colorSelect.value.split(',');
+    document.documentElement.style.setProperty('--flash-bg', bg);
+    document.documentElement.style.setProperty('--flash-text', fg);
+  }
+
+  function triggerFlash() {
+    if (!reminders.length) return;
+    applyFlashColors();
+    const msg = reminders[currentIdx % reminders.length];
+    flashMsg.textContent = msg;
+    flashCounter.textContent = `${(currentIdx % reminders.length) + 1} / ${reminders.length}`;
+    currentIdx = (currentIdx + 1) % reminders.length;
+
+    overlay.classList.remove('exiting');
+    overlay.classList.add('active');
+
+    if (soundOn) playBeep();
+  }
+
+  function dismissFlash() {
+    if (!overlay.classList.contains('active')) return;
+    overlay.classList.remove('active');
+    overlay.classList.add('exiting');
+    setTimeout(() => overlay.classList.remove('exiting'), 450);
+  }
+
+  flashDismiss.addEventListener('click', dismissFlash);
+  overlay.addEventListener('click', e => { if (e.target === overlay || e.target === document.getElementById('flash-bg')) dismissFlash(); });
+  document.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Escape') { e.preventDefault(); dismissFlash(); } });
+
+  // ─── Beep ─────────────────────────────────────────────────────────────────
+  function playBeep() {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.frequency.value = 880;
+      osc.type = 'square';
+      gain.gain.setValueAtTime(0.18, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.45);
+      osc.start(ctx.currentTime);
+      osc.stop(ctx.currentTime + 0.45);
+    } catch(e) {}
+  }
+
+  // ─── Sound toggle ─────────────────────────────────────────────────────────
+  soundToggle.addEventListener('click', () => {
+    soundOn = !soundOn;
+    soundToggle.classList.toggle('on', soundOn);
+    soundIcon.textContent = soundOn ? '🔔' : '🔕';
+    localStorage.setItem('remind_sound', JSON.stringify(soundOn));
+  });
+  soundToggle.classList.toggle('on', soundOn);
+  soundIcon.textContent = soundOn ? '🔔' : '🔕';
+
+  // ─── Interval control ─────────────────────────────────────────────────────
+  intervalRange.value = intervalMin;
+  intervalDisp.textContent = intervalMin;
+  intervalRange.addEventListener('input', () => {
+    intervalMin = parseInt(intervalRange.value, 10);
+    intervalDisp.textContent = intervalMin;
+    totalSecs = intervalMin * 60;
+    secondsTick = 0;
+    localStorage.setItem('remind_interval', intervalMin);
+    updateCountdown();
+  });
+
+  // ─── Main tick (every second) ─────────────────────────────────────────────
+  function tick() {
+    updateClock();
+    secondsTick++;
+    if (secondsTick >= totalSecs) {
+      secondsTick = 0;
+      triggerFlash();
+    }
+    updateCountdown();
+  }
+
+  // ─── Init ─────────────────────────────────────────────────────────────────
+  renderList();
+  updateClock();
+  updateCountdown();
+
+  // Align to the next whole second
+  const msToNext = 1000 - (Date.now() % 1000);
+  setTimeout(() => {
+    tick();
+    setInterval(tick, 1000);
+  }, msToNext);
+
+  // If no reminders, add a starter
+  if (!reminders.length) {
+    reminders = ['Take a break and stretch!', 'Drink some water 💧', 'Check your posture'];
+    renderList();
+  }
+</script>
+</body>
+</html>
